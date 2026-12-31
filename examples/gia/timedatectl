@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+echo "timedatectl $*" >> "$GIA/goi.txt"
+case "$1" in
+show) printf 'Timezone=%s\nLocalRTC=no\nCanNTP=yes\nNTP=%s\nNTPSynchronized=yes\n' "$(cat "$GIA/mui-gio" 2> /dev/null || echo Asia/Ho_Chi_Minh)" "$(cat "$GIA/tu-dong" 2> /dev/null || echo yes)" ;;
+list-timezones) printf 'Africa/Cairo\nAsia/Ho_Chi_Minh\nAsia/Tokyo\nEurope/Paris\n' ;;
+set-timezone) echo "$2" > "$GIA/mui-gio" ;;
+set-ntp) [ "$2" = true ] && echo yes > "$GIA/tu-dong" || echo no > "$GIA/tu-dong" ;;
+esac

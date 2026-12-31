@@ -1,0 +1,42 @@
+pkgname=niri-minimize
+pkgver=26.12
+pkgrel=8
+pkgdesc="niri with a working minimize button, for niri-shell"
+url="https://github.com/niri-wm/niri"
+arch=('x86_64')
+license=('GPL-3.0-or-later')
+depends=(cairo glib2 glibc libdisplay-info libgcc libinput libpipewire libxkbcommon mesa pango pixman seatd systemd-libs xdg-desktop-portal-impl)
+makedepends=(clang git rust)
+provides=("niri=$pkgver" 'wayland-compositor')
+conflicts=('niri' 'niri-nut-thu-nho')
+options=(!lto !debug)
+source=("git+$url.git#tag=v$pkgver" 'minimize.patch')
+sha512sums=('SKIP' 'SKIP')
+
+prepare() {
+  cd niri
+  patch -Np1 -i "$srcdir/minimize.patch"
+}
+
+build() {
+  cd niri
+  NIRI_BUILD_COMMIT="v$pkgver+minimize" cargo build --locked --release
+  for shell in bash fish zsh; do
+    target/release/niri completions "$shell" > "$shell-completions"
+  done
+}
+
+package() {
+  cd niri
+  install -Dm755 -t "$pkgdir/usr/bin" target/release/niri resources/niri-session
+  install -Dm644 -t "$pkgdir/usr/lib/systemd/user" resources/niri.service resources/niri-shutdown.target
+  install -Dm644 -t "$pkgdir/usr/share/wayland-sessions" resources/niri.desktop
+  install -Dm644 -t "$pkgdir/usr/share/xdg-desktop-portal" resources/niri-portals.conf
+  install -Dm644 -t "$pkgdir/usr/share/applications" resources/rs.bxt.niri.desktop
+  install -Dm644 resources/niri.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/niri.svg"
+  install -Dm644 resources/niri.png "$pkgdir/usr/share/icons/hicolor/256x256/apps/niri.png"
+  install -Dm644 -t "$pkgdir/usr/share/doc/niri" resources/default-config.kdl README.md
+  install -Dm644 bash-completions "$pkgdir/usr/share/bash-completion/completions/niri"
+  install -Dm644 fish-completions "$pkgdir/usr/share/fish/vendor_completions.d/niri.fish"
+  install -Dm644 zsh-completions "$pkgdir/usr/share/zsh/site-functions/_niri"
+}

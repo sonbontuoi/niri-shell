@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Niri Settings
+Name[vi]=Cài đặt Niri
+Comment=Network, displays, sound, dock and windows
+Comment[vi]=Mạng, màn hình, âm thanh, dock và cửa sổ
+Keywords=settings;preferences;control;
+Exec=niri-shell-settings
+Icon=preferences-system
+Categories=Settings;
+StartupNotify=true

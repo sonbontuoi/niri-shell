@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+echo "root:x:0:0::/root:/bin/bash"
+echo "lan:x:1000:1000:Lan Anh:$GIA/nha:/bin/zsh"
+echo "minh:x:1001:1001:Minh Quân:/khong/co:/usr/bin/fish"
+echo "may:x:1002:1002::/:/usr/bin/nologin"

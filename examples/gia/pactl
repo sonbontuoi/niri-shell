@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+echo "pactl $*" >> "$GIA/goi.txt"
+[ "$*" = subscribe ] && exec tail -n0 -F "$GIA/tin.txt" 2> /dev/null
+echo "Event 'new' on client #9" >> "$GIA/tin.txt"
+get() { cat "$GIA/$1" 2>/dev/null || echo "$2"; }
+port() { printf '"%s":{"description":"%s","type":"%s","availability":"%s","properties":{%s},"profiles":["%s"]}' "$@"; }
+plug=$(get day hdmi-output-1)
+loud=$([ -f "$GIA/loa" ] && echo "$(cut -d' ' -f1 "$GIA/loa")%" || get to 60%)
+case "$*" in
+"-f json info") echo "{\"default_sink_name\":\"$(get loa-chon tai)\",\"default_source_name\":\"mic\"}" ;;
+"-f json list cards")
+  lg='"device.product.name":"LG ULTRAGEAR"'
+  printf '[{"index":1,"name":"trong","properties":{"device.bus":"pci","object.id":"1","device.description":"Built-in Audio"},"profiles":{"on":{"priority":1,"available":true}},"ports":{%s,%s,%s}},' \
+    "$(port analog-input-mic 'Internal Microphone' Mic 'availability unknown' '' on)" \
+    "$(port analog-output-headphones Headphones Headphones 'availability unknown' '' on)" \
+    "$(port analog-output-speaker Speakers Speaker 'availability unknown' '' on)"
+  printf '{"index":2,"name":"gpu","properties":{"device.bus":"pci","object.id":"2","alsa.card":"1","device.description":"TU117"},"profiles":{"hdmi-output-0":{"priority":2,"available":true},"hdmi-output-1":{"priority":1,"available":true}},"ports":{%s,%s}}]' \
+    "$(port hdmi-output-0 'HDMI / DisplayPort' HDMI available "$lg" hdmi-output-0)" "$(port hdmi-output-1 'HDMI / DisplayPort 2' HDMI available "$lg" hdmi-output-1)" ;;
+"-f json list sinks")
+  echo "$loud" >> "$GIA/da-doc.txt"
+  printf '[{"name":"tai","monitor_source":"tai.monitor","description":"Built-in Audio","mute":%s,"volume":{"l":{"value_percent":"%s"}},"active_port":"%s","ports":[{"name":"analog-output-speaker"},{"name":"analog-output-headphones"}],"properties":{"device.id":"1"}},' \
+    "$(get cam false)" "$loud" "$(get cong analog-output-headphones)"
+  printf '{"name":"%s","monitor_source":"hdmi.monitor","description":"TU117","mute":false,"volume":{"l":{"value_percent":"80%%"}},"active_port":"%s","ports":[{"name":"%s"}],"properties":{"device.id":"2"}}]' "gpu-$plug" "$plug" "$plug" ;;
+"-f json list sources") echo '[{"name":"mic","description":"Built-in Audio","mute":false,"volume":{"m":{"value_percent":"100%"}},"active_port":"analog-input-mic","ports":[{"name":"analog-input-mic"}],"monitor_source":"","properties":{"device.id":"1"}}]' ;;
+"set-card-profile gpu "*) sleep 0.2 && echo "$3" > "$GIA/day" ;;
+"set-default-sink "*) echo "$2" > "$GIA/loa-chon" ;;
+"set-sink-port tai "*) echo "$3" > "$GIA/cong" ;;
+"set-sink-volume "*) echo "$3" > "$GIA/to" ;;
+"set-sink-mute "*) [ "$3" = 1 ] && echo true > "$GIA/cam" || echo false > "$GIA/cam" ;;
+esac

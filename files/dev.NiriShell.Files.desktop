@@ -1,0 +1,17 @@
+[Desktop Entry]
+Type=Application
+Name=Files Nr
+Comment=Access and organize files
+Comment[vi]=Mở và sắp xếp tệp
+Keywords=folder;manager;explore;disk;filesystem;
+Exec=niri-shell-files %U
+Icon=system-file-manager
+Categories=GTK;Utility;Core;FileManager;
+MimeType=inode/directory;
+StartupNotify=true
+Actions=new-window;
+
+[Desktop Action new-window]
+Name=New Window
+Name[vi]=Cửa sổ mới
+Exec=niri-shell-files

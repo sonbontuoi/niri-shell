@@ -1,0 +1,41 @@
+[workspace]
+members = ["files", "look", "settings", "tongue"]
+
+[package]
+name = "niri-shell"
+version = "0.1.0"
+license = "GPL-3.0-or-later"
+edition = "2024"
+publish = false
+
+[features]
+nhip = []
+
+[dependencies]
+ab_glyph = "0.2"
+calloop = "0.14"
+calloop-wayland-source = "0.4"
+chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
+gbm = { version = "0.18", default-features = false }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+resvg = { version = "0.51", default-features = false }
+rustix = { version = "1.1", features = ["fs", "process", "time"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+smithay-client-toolkit = { version = "0.21", default-features = false, features = ["calloop", "xkbcommon"] }
+niri-shell-tongue = { path = "tongue" }
+tiny-skia = "0.12"
+toml = "0.9"
+zbus = { version = "6.10.0", default-features = false, features = ["default-rt", "proxy", "service", "object-manager"] }
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 1
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+panic = "abort"
+strip = true

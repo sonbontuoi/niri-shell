@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+file=$GIA/gsettings-$3
+case "$1" in
+get) [ -f "$file" ] && cat "$file" || exec /usr/bin/gsettings "$@" ;;
+set) echo "gsettings $*" >> "$GIA/goi.txt"; echo "'$4'" > "$file" ;;
+*) exec /usr/bin/gsettings "$@" ;;
+esac

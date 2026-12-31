@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+case "$*" in
+*device=3) kind=0x14 ;;
+*) kind=0x12 ;;
+esac
+printf 'numid=1,iface=PCM,name=ELD\n  ; type=BYTES,access=r--v----,values=7\n  : values=0x10,0x00,0x08,0x00,0x6c,%s,0x00\n' "$kind"

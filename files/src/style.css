@@ -1,0 +1,81 @@
+.bar { min-height: 34px; }
+.bar windowcontrols { margin: 0; }
+.pane { background: @view_bg_color; color: @view_fg_color; }
+
+@keyframes hop { 0% { transform: translateY(0); } 30% { transform: translateY(-5px); } 60% { transform: translateY(0); } }
+.hop { min-width: 7px; min-height: 7px; border-radius: 99px; background: currentColor; animation: hop 900ms ease-in-out infinite; }
+.hop:nth-child(2) { animation-delay: 150ms; }
+.hop:nth-child(3) { animation-delay: 300ms; }
+
+.pathbar, .finder { min-height: 34px; border-radius: 9px; background: alpha(currentColor, 0.1); }
+.pathbar .crumbs { border-radius: 9px 0 0 9px; }
+.pathbar button { min-height: 28px; padding: 0 6px; margin: 3px 0; border-radius: 6px; font-weight: bold; }
+.pathbar .crumb { color: alpha(currentColor, 0.55); transition: color 160ms ease-out; }
+.pathbar .crumb.current { color: currentColor; }
+.pathbar .crumb:first-child button { margin-left: 6px; }
+.pathbar .slash { padding: 0 3px; }
+.pathbar .crumb-menu button { min-width: 22px; margin: 3px; }
+.finder { padding: 0 3px 0 12px; outline: 2px solid transparent; outline-offset: -2px; transition: outline-color 160ms ease-out; }
+.finder:focus-within { outline-color: alpha(@accent_color, 0.6); }
+.finder > image { margin-right: 9px; opacity: 0.7; }
+.finder button { min-height: 28px; min-width: 28px; padding: 0; margin: 3px 0; border-radius: 6px; }
+.filters { padding: 6px; }
+.filters dropdown > button { padding: 4px 8px 4px 12px; min-height: 26px; }
+
+.places { padding: 6px; }
+.places > row { min-height: 36px; padding: 0 12px 0 14px; margin: 1px 0; border-radius: 9px; }
+.places > separator { margin: 6px 0; }
+.eject { min-width: 24px; min-height: 24px; padding: 0; margin-right: -4px; opacity: 0.7; }
+.jobs-button { margin: 6px; }
+.jobs { padding: 6px; }
+
+gridview.files, columnview.files { background: none; }
+gridview.files { padding: 14px 16px; }
+gridview.files > child { padding: 3px 0; margin: 0 6px; background: none; box-shadow: none; outline: none; border-radius: 12px; }
+.cell { padding: 6px; border-radius: 12px; transition: background-color 120ms ease-out, opacity 120ms ease-out, box-shadow 120ms ease-out; }
+gridview.files > child:hover .cell { background-color: alpha(currentColor, 0.04); }
+gridview.files > child:selected { color: inherit; }
+gridview.files > child:selected .cell { background-color: alpha(currentColor, 0.14); }
+gridview.files > child:selected:hover .cell { background-color: alpha(currentColor, 0.17); }
+gridview.files > child:focus-visible .cell { box-shadow: inset 0 0 0 2px alpha(currentColor, 0.4); }
+
+columnview.files > header > button { padding: 0 6px; min-height: 30px; font-weight: bold; background: none; box-shadow: none; border: none; }
+columnview.files > header > button:first-child { margin-left: 25px; }
+columnview.files > header > button:last-child { margin-right: 24px; }
+columnview.files > listview { padding: 12px 0 8px 0; background: none; }
+columnview.files > listview > row { margin: 4px 0; padding: 0; min-height: 44px; background: none; box-shadow: none; outline: none; }
+columnview.files > listview > row:selected { color: inherit; }
+columnview.files > listview > row > cell { padding: 0 6px; border: none; transition: background-color 120ms ease-out, box-shadow 120ms ease-out; }
+columnview.files > listview > row > cell:first-child { margin-left: 25px; border-radius: 9px 0 0 9px; }
+columnview.files > listview > row > cell:last-child { margin-right: 24px; border-radius: 0 9px 9px 0; }
+columnview.files > listview > row:hover > cell { background-color: alpha(currentColor, 0.04); }
+columnview.files > listview > row:selected > cell { background-color: alpha(currentColor, 0.14); }
+columnview.files > listview > row:selected:hover > cell { background-color: alpha(currentColor, 0.17); }
+columnview.files > listview > row:focus-visible > cell { box-shadow: inset 0 2px alpha(currentColor, 0.4), inset 0 -2px alpha(currentColor, 0.4); }
+columnview.files > listview > row:focus-visible > cell:first-child { box-shadow: inset 0 2px alpha(currentColor, 0.4), inset 0 -2px alpha(currentColor, 0.4), inset 2px 0 alpha(currentColor, 0.4); }
+columnview.files > listview > row:focus-visible > cell:last-child { box-shadow: inset 0 2px alpha(currentColor, 0.4), inset 0 -2px alpha(currentColor, 0.4), inset -2px 0 alpha(currentColor, 0.4); }
+
+.photo { border-radius: 3px; box-shadow: 0 1px 2px alpha(black, 0.4); }
+.emblem { padding: 3px; border-radius: 99px; background: @window_bg_color; }
+.cut { opacity: 0.45; }
+.leaving { opacity: 0; transition: opacity 90ms ease-in; }
+.star { min-width: 26px; min-height: 26px; padding: 0; opacity: 0.4; transition: opacity 120ms ease-out; }
+.star:hover, .star.on { opacity: 1; }
+.star.on { color: @warning_color; }
+.drop { background-color: alpha(@accent_bg_color, 0.3); border-radius: 9px; }
+gridview.files .drop { background: none; }
+gridview.files .drop > .cell { background-color: alpha(@accent_bg_color, 0.3); }
+gridview.files:drop(active), columnview.files:drop(active) { box-shadow: none; outline: none; }
+rubberband { border-radius: 6px; }
+
+.status { transition: margin-bottom 160ms ease-out; margin: 4px; padding: 5px 11px; border-radius: 12px; background: mix(@window_bg_color, @window_fg_color, 0.1); }
+.status.lifted { margin-bottom: 78px; }
+.zoom { padding: 0 12px 0 30px; }
+.zoom button { margin: 0 3px; }
+.form { padding: 6px 18px 18px 18px; }
+popover .form { padding: 12px; }
+.hint { margin: 0 6px; opacity: 0.8; }
+.section { margin: 12px 12px 6px 12px; opacity: 0.6; }
+.apps > row { padding: 6px 12px; }
+.rename-table { background: none; }
+.rename-table > row { padding: 6px; border-bottom: 1px solid alpha(currentColor, 0.1); }

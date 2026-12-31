@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+echo "bluetoothctl $*" >> "$GIA/goi.txt"
+on=$(cat "$GIA/bt" 2>/dev/null || echo no) now=$(cat "$GIA/noi" 2>/dev/null)
+one='Device 11:11:11:11:11:11 Tai nghe' two='Device 22:22:22:22:22:22 Loa bếp'
+case "$*" in
+show) printf 'Controller AA (public)\n\tPowered: %s\n' "$on" ;;
+devices) echo "$one" && [ -f "$GIA/thay" ] && echo "$two" ;;
+"devices Paired") echo "$one" ;;
+"devices Connected") [ -n "$now" ] && echo "$one" ;;
+"info "*) printf '\tBattery Percentage: 0x50 (80)\n' ;;
+"power on") [ -f "$GIA/mo-khoa" ] && echo yes > "$GIA/bt" || { echo 'Failed to set power on: org.bluez.Error.Blocked' >&2 && exit 1; } ;;
+"power off") echo no > "$GIA/bt" ;;
+*" connect "*) sleep 0.3 && echo 1 > "$GIA/noi" ;;
+*" disconnect "*) rm "$GIA/noi" ;;
+*"scan on") touch "$GIA/thay" && sleep 1 ;;
+esac
+exit 0

@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+echo "i2ctransfer $*" >> "$GIA/goi.txt"
+sleep 0.02
+[ -s "$GIA/cap-truot" ] && sed -i 1d "$GIA/cap-truot" && exit 1
+printf '%d\n' "${*: -2:1}" > "$GIA/sang"

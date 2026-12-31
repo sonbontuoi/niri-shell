@@ -1,0 +1,37 @@
+pkgname=niri-shell
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="A light desktop shell for niri: dock, top bar, panels, lock screen, settings and files"
+url="https://github.com/sonbontuoi/niri-shell"
+arch=('x86_64')
+license=('GPL-3.0-or-later')
+depends=(
+  'niri>=26.04' accountsservice adwaita-icon-theme alsa-utils bluez-utils cliphist fontconfig glib2
+  gsettings-desktop-schemas gst-libav gst-plugin-pipewire gst-plugins-good gst-plugins-ugly gstreamer gtk4 libadwaita
+  libarchive libpulse libxkbcommon mesa networkmanager pam pciutils pipewire-audio pipewire-pulse playerctl
+  polkit sound-theme-freedesktop upower wireplumber wl-clipboard xdg-user-dirs
+)
+makedepends=(clang pkgconf rust)
+optdepends=(
+  'alacritty: the terminal bound to Super+T'
+  'ddcutil: brightness of external monitors'
+  'fcitx5: typing in other languages'
+  'gst-plugins-bad: recording with an NVIDIA card'
+  'libsecret: remembering VPN passwords'
+  'power-profiles-daemon: power modes'
+  'xdg-desktop-portal-gnome: screen sharing'
+  'xwayland-satellite: X11 apps'
+)
+options=(!lto !debug)
+
+build() {
+  cd "$startdir/.."
+  cargo build --locked --release --workspace --bins
+}
+
+package() {
+  cd "$startdir/.."
+  install -Dm755 -t "$pkgdir/usr/bin" target/release/niri-shell target/release/niri-shell-settings target/release/niri-shell-files
+  install -Dm644 -t "$pkgdir/usr/share/applications" settings/dev.NiriShell.Settings.desktop files/dev.NiriShell.Files.desktop
+  install -Dm644 -t "$pkgdir/usr/share/doc/niri-shell" setup/config.kdl README.md
+}

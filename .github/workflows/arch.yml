@@ -1,0 +1,44 @@
+name: Arch packages
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    timeout-minutes: 120
+    steps:
+      - name: Prepare a clean Arch
+        run: |
+          pacman -Syu --noconfirm --needed base-devel git sudo
+          useradd -m new
+          echo 'new ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/new
+      - uses: actions/checkout@v4
+      - name: Run setup.sh as a new user
+        run: |
+          chown -R new: .
+          sudo -u new -H bash -c './setup.sh --yes --typing vi'
+      - name: Check what was installed
+        run: |
+          pacman -Q niri-minimize niri-shell fcitx5-bamboo
+          for bin in niri niri-shell niri-shell-settings niri-shell-files; do
+            ! ldd "/usr/bin/$bin" | grep 'not found'
+          done
+          sudo -u new -H niri validate
+          sudo -u new -H niri-shell help
+      - name: Take it out again
+        run: |
+          sudo -u new -H ./setup.sh --yes --remove
+          ! pacman -Q niri-shell
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arch-packages
+          path: |
+            niri/*.pkg.tar.zst
+            arch/*.pkg.tar.zst

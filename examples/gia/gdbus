@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+echo "gdbus $*" >> "$GIA/goi.txt"
+exec tail -n0 -F "$GIA/tin.txt" 2> /dev/null

@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+echo "ddcutil-nv $*" >> "$GIA/goi.txt"
+case "$*" in
+"detect --brief") sleep 0.4 && printf 'Display 1\n   I2C bus:          /dev/i2c-2\n   DRM connector:    card1-winit\n   Monitor:          GSM:LG:1\n' ;;
+*"getvcp 10 --brief") echo "VCP 10 C $(cat "$GIA/sang" 2>/dev/null || echo 81) 100" ;;
+*"setvcp 10 "*) sleep 0.3 && echo "${*: -1}" > "$GIA/sang" ;;
+esac
+exit 0

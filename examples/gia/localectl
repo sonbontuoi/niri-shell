@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+echo "localectl $*" >> "$GIA/goi.txt"
+case "$1" in
+status)
+  printf 'System Locale: '
+  if [ -f "$GIA/vung" ]; then tr ' ' '\n' < "$GIA/vung"; else printf 'LANG=en_US.UTF-8\n               LC_NUMERIC=vi_VN\n               LC_TIME=vi_VN\n'; fi
+  printf '    VC Keymap: us\n   X11 Layout: us\n' ;;
+list-locales) printf 'C.UTF-8\nen_US.UTF-8\nvi_VN.UTF-8\n' ;;
+set-locale) shift; echo "$*" > "$GIA/vung" ;;
+esac

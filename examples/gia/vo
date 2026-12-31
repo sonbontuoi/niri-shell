@@ -1,0 +1,8 @@
+#!/bin/sh
+[ "$1" = -c ] || exec sleep 60
+case $2 in
+claude\ *) sleep 0.4; echo 'Current session: 18% used · resets Dec 30, 3:40am (Asia/Ho_Chi_Minh)'; echo 'Current week (all models): 53% used · resets Dec 31, 6pm (Asia/Ho_Chi_Minh)' ;;
+claude2\ *) sleep 0.2; echo 'Current session: 81% used · resets Dec 30, 5am (Asia/Ho_Chi_Minh)'; echo 'Current week (all models): 34% used · resets Jan 2, 9am (Asia/Ho_Chi_Minh)' ;;
+claude3\ *) echo 'Invalid API key · Please run /login' ;;
+codex*) echo '{"id":1,"result":{"rateLimits":{"primary":{"usedPercent":4,"windowDurationMins":300,"resetsAt":1798586222},"secondary":{"usedPercent":18,"windowDurationMins":10080,"resetsAt":1799123273}}}}' ;;
+esac

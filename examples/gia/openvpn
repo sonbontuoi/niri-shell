@@ -1,0 +1,37 @@
+#!/usr/bin/python3 -I
+import os, socket, subprocess, sys, time
+
+words = sys.argv
+if "--management" not in words:
+    sys.exit(0)
+door = socket.socket(socket.AF_UNIX)
+door.bind(words[words.index("--management") + 1])
+door.listen(1)
+line, _ = door.accept()
+
+
+def say(text):
+    line.sendall(text.encode() + b"\r\n")
+
+
+ASK = ">PASSWORD:Need 'Auth' username/password"
+own, far = "10.8.0.2", "10.8.0.1"
+heard = ""
+say(ASK)
+while part := line.recv(4096):
+    heard += part.decode()
+    if "password" not in heard:
+        continue
+    with open("/run/nhan.txt", "a") as log:
+        log.write(heard.strip().replace("\n", " ") + "\n")
+    if '"dung' in heard:
+        subprocess.run(["ip", "tuntap", "add", "tun0", "mode", "tun"])
+        subprocess.run(["ip", "link", "set", "tun0", "up"])
+        up = words[words.index("--up") + 1].split() + ["tun0", "1500", "1500", own, far, "init"]
+        told = dict(os.environ, dev="tun0", ifconfig_local=own, ifconfig_remote=far, trusted_ip="192.0.2.1")
+        subprocess.run(up, env=told)
+    elif '"sai' in heard:
+        say(">PASSWORD:Verification Failed: 'Auth'")
+        time.sleep(0.2)
+        say(ASK)
+    heard = ""

@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+echo "rfkill $*" >> "$GIA/goi.txt"
+touch "$GIA/mo-khoa"

@@ -1,0 +1,762 @@
+diff --git a/niri-ipc/src/lib.rs b/niri-ipc/src/lib.rs
+index c4ba9e5..1c18df7 100644
+--- a/niri-ipc/src/lib.rs
++++ b/niri-ipc/src/lib.rs
+@@ -2022,6 +2022,11 @@ pub enum Event {
+         /// The new urgency state of the window.
+         urgent: bool,
+     },
++    /// A window asked to be minimized, for example through its titlebar button.
++    WindowMinimizeRequested {
++        /// Id of the window.
++        id: u64,
++    },
+     /// The layout of one or more windows has changed.
+     WindowLayoutsChanged {
+         /// Pairs consisting of a window id and new layout information for the window.
+diff --git a/src/handlers/xdg_shell.rs b/src/handlers/xdg_shell.rs
+index d553e3b..5196201 100644
+--- a/src/handlers/xdg_shell.rs
++++ b/src/handlers/xdg_shell.rs
+@@ -552,6 +552,16 @@ impl XdgShellHandler for State {
+         }
+     }
+ 
++    fn minimize_request(&mut self, toplevel: ToplevelSurface) {
++        let window = self.niri.layout.find_window_and_output(toplevel.wl_surface());
++        let Some(id) = window.map(|(mapped, _)| mapped.id().get()) else {
++            return;
++        };
++        if let Some(server) = &self.niri.ipc_server {
++            server.send_event(niri_ipc::Event::WindowMinimizeRequested { id });
++        }
++    }
++
+     fn unmaximize_request(&mut self, toplevel: ToplevelSurface) {
+         if let Some((mapped, _)) = self
+             .niri
+diff --git a/src/input/mod.rs b/src/input/mod.rs
+index f7660b6..fc9b248 100644
+--- a/src/input/mod.rs
++++ b/src/input/mod.rs
+@@ -1786,6 +1786,12 @@ impl State {
+                             ActivateWindow::No
+                         };
+ 
++                        let was_put_away = self.niri.is_put_away(&window);
++                        let puts_away = self.niri.is_store(output.as_ref(), index);
++                        if puts_away && !was_put_away {
++                            self.animate_putting_away(&window);
++                        }
++
+                         if let Some(output) = output {
+                             self.niri.layout.move_to_output(
+                                 Some(&window),
+@@ -1815,6 +1821,10 @@ impl State {
+                             }
+                         }
+ 
++                        if was_put_away && !puts_away {
++                            self.niri.layout.start_open_animation_for_window(&window);
++                        }
++
+                         // FIXME: granular
+                         self.niri.queue_redraw_all();
+                     }
+@@ -3450,6 +3460,39 @@ impl State {
+         find_configured_bind(bindings, mod_key, trigger, mods)
+     }
+ 
++    /// Gives a click that turned out not to be a drag back to the window under the pointer.
++    pub fn replay_click(&mut self, button: u32) {
++        let pointer = self.niri.seat.get_pointer().unwrap();
++        if pointer.is_grabbed() {
++            return;
++        }
++        if let Some(mapped) = self.niri.window_under_cursor() {
++            let window = mapped.window.clone();
++            self.niri.layout.activate_window(&window);
++            self.niri.queue_redraw_all();
++        }
++        self.update_pointer_contents();
++        for state in [ButtonState::Pressed, ButtonState::Released] {
++            let event = ButtonEvent {
++                button,
++                state,
++                serial: SERIAL_COUNTER.next_serial(),
++                time: InputTime::now(),
++            };
++            pointer.button(self, &event);
++            pointer.frame(self);
++        }
++    }
++
++    /// Hides the held modifiers from the focused window, so that releasing Alt after a drag does
++    /// not open its menu.
++    pub fn hold_back_keyboard(&mut self, hold: bool) {
++        let keyboard = self.niri.seat.get_keyboard().unwrap();
++        let surface = self.niri.keyboard_focus.surface().cloned();
++        let focus = if hold { None } else { surface };
++        keyboard.set_focus(self, focus, SERIAL_COUNTER.next_serial());
++    }
++
+     fn on_pointer_button<I: InputBackend>(&mut self, event: I::PointerButtonEvent) {
+         let pointer = self.niri.seat.get_pointer().unwrap();
+ 
+@@ -3615,6 +3658,36 @@ impl State {
+                 }
+             }
+ 
++            let over_tiled = self
++                .niri
++                .window_under_cursor()
++                .is_some_and(|mapped| !mapped.is_floating() && !mapped.sizing_mode().is_fullscreen());
++            if button == Some(MouseButton::Left)
++                && modifiers == Modifiers::ALT
++                && over_tiled
++                && !pointer.is_grabbed()
++                && !mod_down
++                && !is_overview_open
++                && !self.niri.is_locked()
++                && !self.niri.screenshot_ui.is_open()
++            {
++                let output_ws = self.niri.output_under_cursor().and_then(|output| {
++                    let mon = self.niri.layout.monitor_for_output(&output)?;
++                    let ws_id = mon.active_workspace_ref().id();
++                    Some((output, ws_id))
++                });
++                if let Some((output, ws_id)) = output_ws {
++                    let start_data = PointerGrabStartData {
++                        focus: None,
++                        button: button_code,
++                        location: pointer.current_location(),
++                    };
++                    let grab = SpatialMovementGrab::sideways(start_data, output, ws_id);
++                    pointer.set_grab(self, grab, serial, Focus::Clear);
++                    return;
++                }
++            }
++
+             if let Some(mapped) = self.niri.window_under_cursor() {
+                 let window = mapped.window.clone();
+ 
+diff --git a/src/input/spatial_movement_grab.rs b/src/input/spatial_movement_grab.rs
+index 627050a..1b72a7d 100644
+--- a/src/input/spatial_movement_grab.rs
++++ b/src/input/spatial_movement_grab.rs
+@@ -2,7 +2,7 @@ use std::time::Duration;
+ 
+ use smithay::backend::input::InputTime;
+ use smithay::input::pointer::{
+-    AxisFrame, ButtonEvent, CursorImageStatus, GestureHoldBeginEvent, GestureHoldEndEvent,
++    AxisFrame, ButtonEvent, CursorIcon, CursorImageStatus, GestureHoldBeginEvent, GestureHoldEndEvent,
+     GesturePinchBeginEvent, GesturePinchEndEvent, GesturePinchUpdateEvent, GestureSwipeBeginEvent,
+     GestureSwipeEndEvent, GestureSwipeUpdateEvent, GrabStartData as PointerGrabStartData,
+     MotionEvent, PointerGrab, PointerInnerHandle, RelativeMotionEvent,
+@@ -20,6 +20,8 @@ pub struct SpatialMovementGrab {
+     output: Output,
+     workspace_id: WorkspaceId,
+     gesture: GestureState,
++    // Only scrolls the view, and gives plain clicks back to the window.
++    sideways: bool,
+ 
+     // Accumulated and applied in frame().
+     new_location: Point<f64, Logical>,
+@@ -54,12 +56,24 @@ impl SpatialMovementGrab {
+             output,
+             workspace_id,
+             gesture,
++            sideways: false,
+             new_location: location,
+             event_timestamp: None,
+             relative_delta: None,
+         }
+     }
+ 
++    pub fn sideways(
++        start_data: PointerGrabStartData<State>,
++        output: Output,
++        workspace_id: WorkspaceId,
++    ) -> Self {
++        Self {
++            sideways: true,
++            ..Self::new(start_data, output, workspace_id, false)
++        }
++    }
++
+     pub fn view_offset_output(&self) -> Option<&Output> {
+         (self.gesture == GestureState::ViewOffset).then_some(&self.output)
+     }
+@@ -79,6 +93,17 @@ impl SpatialMovementGrab {
+             .unwrap_or(self.new_location - self.last_location);
+         self.last_location = self.new_location;
+ 
++        if self.sideways && self.gesture == GestureState::Recognizing {
++            let c = self.new_location - self.start_data.location;
++            if c.x.abs() < 8. {
++                return true;
++            }
++            data.hold_back_keyboard(true);
++            data.niri
++                .cursor_manager
++                .set_cursor_image(CursorImageStatus::Named(CursorIcon::AllScroll));
++        }
++
+         let layout = &mut data.niri.layout;
+         let res = match self.gesture {
+             GestureState::Recognizing => {
+@@ -86,7 +111,7 @@ impl SpatialMovementGrab {
+ 
+                 // Check if the gesture moved far enough to decide. Threshold copied from GTK 4.
+                 if c.x * c.x + c.y * c.y >= 8. * 8. {
+-                    if c.x.abs() > c.y.abs() {
++                    if self.sideways || c.x.abs() > c.y.abs() {
+                         self.gesture = GestureState::ViewOffset;
+                         if let Some((ws_idx, ws)) = layout.find_workspace_by_id(self.workspace_id) {
+                             if ws.current_output() == Some(&self.output) {
+@@ -137,6 +162,18 @@ impl SpatialMovementGrab {
+             state.niri.queue_redraw(&output);
+         }
+ 
++        if self.sideways {
++            if self.gesture == GestureState::Recognizing {
++                let button = self.start_data.button;
++                state
++                    .niri
++                    .event_loop
++                    .insert_idle(move |state| state.replay_click(button));
++                return;
++            }
++            state.hold_back_keyboard(false);
++        }
++
+         state
+             .niri
+             .cursor_manager
+diff --git a/src/ipc/client.rs b/src/ipc/client.rs
+index 10830c9..624db6c 100644
+--- a/src/ipc/client.rs
++++ b/src/ipc/client.rs
+@@ -484,6 +484,9 @@ pub fn handle_msg(mut msg: Msg, json: bool, print_request: bool) -> anyhow::Resu
+                     Event::WindowUrgencyChanged { id, urgent } => {
+                         println!("Window {id}: urgency changed to {urgent}");
+                     }
++                    Event::WindowMinimizeRequested { id } => {
++                        println!("Window {id}: asked to be minimized");
++                    }
+                     Event::WindowLayoutsChanged { changes } => {
+                         println!("Window layouts changed: {changes:?}");
+                     }
+diff --git a/src/ipc/server.rs b/src/ipc/server.rs
+index fa80d43..0673cd4 100644
+--- a/src/ipc/server.rs
++++ b/src/ipc/server.rs
+@@ -113,7 +113,7 @@ impl IpcServer {
+         })
+     }
+ 
+-    fn send_event(&self, event: Event) {
++    pub fn send_event(&self, event: Event) {
+         let mut streams = self.event_streams.borrow_mut();
+         let mut to_remove = Vec::new();
+         for (idx, stream) in streams.iter_mut().enumerate() {
+diff --git a/src/layout/mod.rs b/src/layout/mod.rs
+index 52b9089..2bbc50a 100644
+--- a/src/layout/mod.rs
++++ b/src/layout/mod.rs
+@@ -331,6 +331,11 @@ pub trait LayoutElement {
+ 
+     fn take_animation_snapshot(&mut self) -> Option<LayoutElementRenderSnapshot>;
+ 
++    /// Snapshot to draw while the window is about to start a resize animation.
++    fn held_snapshot(&self) -> Option<&LayoutElementRenderSnapshot> {
++        None
++    }
++
+     fn set_interactive_resize(&mut self, data: Option<InteractiveResizeData>);
+     fn cancel_interactive_resize(&mut self);
+     fn interactive_resize_data(&self) -> Option<InteractiveResizeData>;
+@@ -1740,9 +1745,11 @@ impl<W: LayoutElement> Layout<W> {
+         mut f: impl FnMut(&W, Option<&Output>, Option<WorkspaceId>, WindowLayout),
+     ) {
+         if let Some(InteractiveMoveState::Moving(move_)) = &self.interactive_move {
+-            // We don't fill any positions for interactively moved windows.
+-            let layout = move_.tile.ipc_layout_template();
+-            f(move_.tile.window(), Some(&move_.output), None, layout);
++            let mut layout = move_.tile.ipc_layout_template();
++            layout.tile_pos_in_workspace_view = Some(move_.tile_render_location(1.).into());
++            let monitor = self.monitor_for_output(&move_.output);
++            let ws_id = monitor.map(|mon| mon.active_workspace_ref().id());
++            f(move_.tile.window(), Some(&move_.output), ws_id, layout);
+         }
+ 
+         match &self.monitor_set {
+diff --git a/src/layout/tile.rs b/src/layout/tile.rs
+index 2ff84fa..7dff963 100644
+--- a/src/layout/tile.rs
++++ b/src/layout/tile.rs
+@@ -87,6 +87,9 @@ pub struct Tile<W: LayoutElement> {
+     /// The animation of the window resizing.
+     resize_animation: Option<ResizeAnimation>,
+ 
++    /// Offscreen for a window that is about to start a resize animation.
++    held_offscreen: OffscreenBuffer,
++
+     /// The animation of a tile visually moving horizontally.
+     move_x_animation: Option<MoveAnimation>,
+ 
+@@ -207,6 +210,7 @@ impl<W: LayoutElement> Tile<W> {
+             floating_preset_height_idx: None,
+             open_animation: None,
+             resize_animation: None,
++            held_offscreen: OffscreenBuffer::default(),
+             move_x_animation: None,
+             move_y_animation: None,
+             alpha_animation: None,
+@@ -1116,7 +1120,7 @@ impl<W: LayoutElement> Tile<W> {
+         let radius = self
+             .window
+             .geometry_corner_radius()
+-            .scaled_by(1. - expanded_progress as f32);
++            .scaled_by(1. - fullscreen_progress as f32);
+ 
+         // Popups go on top, whether it's resize or not.
+         self.window.render_popups(
+@@ -1130,11 +1134,22 @@ impl<W: LayoutElement> Tile<W> {
+ 
+         // If we're resizing, try to render a shader, or a fallback.
+         let mut pushed_resize = false;
+-        if let Some(resize) = &self.resize_animation {
++        let resize = match &self.resize_animation {
++            Some(resize) => {
++                let value = resize.anim.value() as f32;
++                let clamped = resize.anim.clamped_value().clamp(0., 1.) as f32;
++                Some((&resize.snapshot, &resize.offscreen, value, clamped))
++            }
++            None => self
++                .window
++                .held_snapshot()
++                .map(|snapshot| (snapshot, &self.held_offscreen, 0., 0.)),
++        };
++        if let Some((snapshot, offscreen, value, clamped_value)) = resize {
+             if ResizeRenderElement::has_shader(ctx.renderer) {
+                 let mut ctx = ctx.as_gles();
+ 
+-                if let Some(texture_from) = resize.snapshot.texture(ctx.r(), scale) {
++                if let Some(texture_from) = snapshot.texture(ctx.r(), scale) {
+                     let mut window_elements = Vec::new();
+                     self.window.render_normal(
+                         ctx.r(),
+@@ -1144,8 +1159,7 @@ impl<W: LayoutElement> Tile<W> {
+                         &mut |elem| window_elements.push(elem),
+                     );
+ 
+-                    let current = resize
+-                        .offscreen
++                    let current = offscreen
+                         .render(ctx.renderer, scale, &window_elements)
+                         .map_err(|err| warn!("error rendering window to texture: {err:?}"))
+                         .ok();
+@@ -1153,7 +1167,7 @@ impl<W: LayoutElement> Tile<W> {
+                     // Clip blocked-out resizes unconditionally because they use solid color render
+                     // elements.
+                     let clip_to_geometry =
+-                        if ctx.target.should_block_out(resize.snapshot.block_out_from)
++                        if ctx.target.should_block_out(snapshot.block_out_from)
+                             && ctx.target.should_block_out(rules.block_out_from)
+                         {
+                             true
+@@ -1172,11 +1186,11 @@ impl<W: LayoutElement> Tile<W> {
+                             area,
+                             scale,
+                             texture_from.clone(),
+-                            resize.snapshot.size,
++                            snapshot.size,
+                             (texture_current, texture_current_geo),
+                             window_size,
+-                            resize.anim.value() as f32,
+-                            resize.anim.clamped_value().clamp(0., 1.) as f32,
++                            value,
++                            clamped_value,
+                             radius,
+                             clip_to_geometry,
+                             win_alpha,
+diff --git a/src/niri.rs b/src/niri.rs
+index d89cfd2..e3c928c 100644
+--- a/src/niri.rs
++++ b/src/niri.rs
+@@ -75,6 +75,7 @@ use smithay::utils::{
+     Buffer as BufferCoords, ClockSource, IsAlive as _, Logical, Monotonic, Physical, Point,
+     Rectangle, Scale, Serial, Size, Transform, SERIAL_COUNTER,
+ };
++use smithay::wayland::alpha_modifier::AlphaModifierState;
+ use smithay::wayland::background_effect::BackgroundEffectState;
+ use smithay::wayland::compositor::{
+     with_states, with_surface_tree_downward, CompositorClientState, CompositorHandler,
+@@ -191,6 +192,7 @@ use crate::ui::screen_transition::{self, ScreenTransition};
+ use crate::ui::screenshot_ui::{OutputScreenshot, ScreenshotUi, ScreenshotUiRenderElement};
+ use crate::utils::scale::{closest_representable_scale, guess_monitor_scale};
+ use crate::utils::spawning::{self, CHILD_DISPLAY, CHILD_ENV};
++use crate::utils::transaction::Transaction;
+ use crate::utils::vblank_throttle::VBlankThrottle;
+ use crate::utils::watcher::Watcher;
+ use crate::utils::xwayland::satellite::Satellite;
+@@ -199,7 +201,7 @@ use crate::utils::{
+     make_screenshot_path, output_matches_name, output_size, panel_orientation,
+     send_scale_transform, winit_scale, write_png_rgba8, xwayland,
+ };
+-use crate::window::mapped::{MappedId, WindowCastRenderElements};
++use crate::window::mapped::{MappedId, WindowCastRenderElements, EARLY_SNAPSHOT_HELD};
+ use crate::window::{InitialConfigureState, Mapped, ResolvedWindowRules, Unmapped, WindowRef};
+ 
+ const CLEAR_COLOR_LOCKED: [f32; 4] = [0.3, 0.1, 0.1, 1.];
+@@ -329,6 +331,7 @@ pub struct Niri {
+     pub image_copy_capture_state: ImageCopyCaptureState,
+     pub output_management_state: OutputManagementManagerState,
+     pub viewporter_state: ViewporterState,
++    pub alpha_modifier_state: AlphaModifierState,
+     pub background_effect_state: BackgroundEffectState,
+     pub xdg_foreign_state: XdgForeignState,
+     pub shm_state: ShmState,
+@@ -786,6 +789,10 @@ pub struct State {
+     pub spawner: spawning::Spawner,
+ }
+ 
++fn is_store_name(name: Option<&String>) -> bool {
++    name.is_some_and(|name| name.starts_with("thu-nho-"))
++}
++
+ impl State {
+     pub fn new(
+         config: Config,
+@@ -909,6 +916,10 @@ impl State {
+         // Needs to be called after updating the keyboard focus.
+         self.niri.refresh_layout();
+ 
++        // Needs to be called after refresh_layout() sends pending configures, and before flushing
++        // the clients.
++        self.store_early_snapshots();
++
+         self.niri.cursor_manager.check_cursor_image_surface_alive();
+         self.niri.refresh_pointer_outputs();
+         self.niri.global_space.refresh();
+@@ -937,6 +948,34 @@ impl State {
+         self.niri.refresh_a11y();
+     }
+ 
++    /// Take snapshots of windows that were just asked to resize, before they can respond.
++    fn store_early_snapshots(&mut self) {
++        let mut taken = false;
++        let (layout, backend) = (&mut self.niri.layout, &mut self.backend);
++        layout.with_windows_mut(|mapped, output| {
++            if !mapped.wants_early_snapshot() {
++                return;
++            }
++            let scale = output.map_or(1., |output| output.current_scale().fractional_scale());
++            backend.with_primary_renderer(|renderer| {
++                mapped.store_early_snapshot(renderer, Scale::from(scale));
++            });
++            taken = true;
++        });
++
++        // Go back to drawing windows that ignored the request.
++        if taken {
++            let timer = Timer::from_duration(EARLY_SNAPSHOT_HELD);
++            let res = self.niri.event_loop.insert_source(timer, |_, _, state| {
++                state.niri.queue_redraw_all();
++                TimeoutAction::Drop
++            });
++            if let Err(err) = res {
++                warn!("error scheduling a redraw after a resize request: {err:?}");
++            }
++        }
++    }
++
+     /// Stop sessions whose source is gone and sync buffer constraints. Runs as
+     /// part of every refresh so constraints are correct before redrawing and so
+     /// missing sources aren't missed.
+@@ -2430,6 +2469,24 @@ impl State {
+         self.niri.queue_redraw_all();
+     }
+ 
++    /// Plays the window-close animation where the window stands, before it moves to a store.
++    pub fn animate_putting_away(&mut self, window: &Window) {
++        let mut windows = self.niri.layout.windows();
++        let output = windows
++            .find(|(_, mapped)| mapped.window == *window)
++            .and_then(|(mon, _)| mon.map(|mon| mon.output().clone()));
++        drop(windows);
++
++        self.store_unmap_snapshot(window, output.as_ref());
++
++        let blocker = Transaction::new().blocker();
++        self.backend.with_primary_renderer(|renderer| {
++            self.niri
++                .layout
++                .start_close_animation_for_window(renderer, window, blocker);
++        });
++    }
++
+     pub fn store_unmap_snapshot(&mut self, window: &Window, output: Option<&Output>) {
+         // The unmapping tile may have an xray background, in which case we will render xray
+         // elements, so they need to be updated.
+@@ -2726,7 +2783,11 @@ impl Niri {
+         let compositor_state = CompositorState::new_v6::<State>(&display_handle);
+         let xdg_shell_state = XdgShellState::new_with_capabilities::<State>(
+             &display_handle,
+-            [WmCapabilities::Fullscreen, WmCapabilities::Maximize],
++            [
++                WmCapabilities::Fullscreen,
++                WmCapabilities::Maximize,
++                WmCapabilities::Minimize,
++            ],
+         );
+         let xdg_decoration_state =
+             XdgDecorationState::new_with_filter::<State, _>(&display_handle, |client| {
+@@ -2820,6 +2881,7 @@ impl Niri {
+             client_is_unrestricted,
+         );
+         let viewporter_state = ViewporterState::new::<State>(&display_handle);
++        let alpha_modifier_state = AlphaModifierState::new::<State>(&display_handle);
+         let background_effect_state = BackgroundEffectState::new::<State>(&display_handle);
+         let xdg_foreign_state = XdgForeignState::new::<State>(&display_handle);
+ 
+@@ -3074,6 +3136,7 @@ impl Niri {
+             image_copy_sessions: Vec::new(),
+             image_copy_cursor_sessions: Vec::new(),
+             viewporter_state,
++            alpha_modifier_state,
+             background_effect_state,
+             xdg_foreign_state,
+             text_input_state,
+@@ -4238,6 +4301,19 @@ impl Niri {
+         Some((target_output.cloned(), target_workspace_index))
+     }
+ 
++    /// Whether the workspace is where the shell keeps minimized windows.
++    pub fn is_store(&self, output: Option<&Output>, index: usize) -> bool {
++        self.layout.workspaces().any(|(mon, idx, ws)| {
++            idx == index && mon.map(|mon| mon.output()) == output && is_store_name(ws.name())
++        })
++    }
++
++    pub fn is_put_away(&self, window: &Window) -> bool {
++        self.layout
++            .workspaces()
++            .any(|(_, _, ws)| ws.has_window(window) && is_store_name(ws.name()))
++    }
++
+     pub fn find_window_by_id(&self, id: MappedId) -> Option<Window> {
+         self.layout
+             .windows()
+diff --git a/src/render_helpers/background_effect.rs b/src/render_helpers/background_effect.rs
+index e916821..dec6670 100644
+--- a/src/render_helpers/background_effect.rs
++++ b/src/render_helpers/background_effect.rs
+@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex};
+ use niri_config::CornerRadius;
+ use smithay::backend::renderer::gles::GlesRenderer;
+ use smithay::utils::{Logical, Point, Rectangle, Scale};
++use smithay::wayland::alpha_modifier::AlphaModifierSurfaceCachedState;
+ use smithay::wayland::compositor::{with_states, SurfaceData};
+ use wayland_server::protocol::wl_surface::WlSurface;
+ 
+@@ -60,6 +61,8 @@ pub struct RenderParams {
+     pub clip: Option<(Rectangle<f64, Logical>, CornerRadius)>,
+     /// Scale to use for rounding to physical pixels.
+     pub scale: f64,
++    /// Opacity requested by the surface through wp-alpha-modifier.
++    pub alpha: f32,
+ }
+ 
+ impl RenderParams {
+@@ -258,6 +261,7 @@ fn render_params_for_tile(
+         subregion,
+         clip,
+         scale,
++        alpha: 1.,
+     })
+ }
+ 
+@@ -311,7 +315,7 @@ pub fn render_for_tile(
+         let mut surface_geo = surface_geo(states).unwrap_or_default().to_f64();
+         surface_geo.loc += surface_off;
+ 
+-        let Some(params) = render_params_for_tile(
++        let Some(mut params) = render_params_for_tile(
+             geometry,
+             scale,
+             clip_to_geometry,
+@@ -323,6 +327,13 @@ pub fn render_for_tile(
+             return;
+         };
+ 
++        params.alpha = states
++            .cached_state
++            .get::<AlphaModifierSurfaceCachedState>()
++            .current()
++            .multiplier_f32()
++            .unwrap_or(1.);
++
+         let xray_pos = xray_pos.offset(params.geometry.loc - geometry.loc);
+         background_effect.render(ctx, ns, params, xray_pos, push);
+     });
+diff --git a/src/render_helpers/framebuffer_effect.rs b/src/render_helpers/framebuffer_effect.rs
+index 775e400..1cf76c5 100644
+--- a/src/render_helpers/framebuffer_effect.rs
++++ b/src/render_helpers/framebuffer_effect.rs
+@@ -39,6 +39,7 @@ pub struct FramebufferEffectElement {
+     blur_options: Option<BlurOptions>,
+     noise: f32,
+     saturation: f32,
++    alpha: f32,
+ }
+ 
+ #[derive(Debug)]
+@@ -90,6 +91,7 @@ impl FramebufferEffect {
+             blur_options,
+             noise,
+             saturation,
++            alpha: params.alpha,
+         }
+     }
+ }
+@@ -138,6 +140,10 @@ impl Element for FramebufferEffectElement {
+         self.commit
+     }
+ 
++    fn alpha(&self) -> f32 {
++        self.alpha
++    }
++
+     fn src(&self) -> Rectangle<f64, Buffer> {
+         // We don't use src for drawing but we can use it to figure out how we were cropped.
+         let size = self.geometry.size.to_buffer(1., Transform::Normal);
+@@ -412,7 +418,7 @@ impl RenderElement<GlesRenderer> for FramebufferEffectElement {
+             &[],
+             // The intermediate texture has the same transform as the frame.
+             frame.transformation().invert(),
+-            1.,
++            self.alpha,
+             program.as_ref(),
+             uniforms,
+         )
+diff --git a/src/window/mapped.rs b/src/window/mapped.rs
+index 3d9d36a..24a9252 100644
+--- a/src/window/mapped.rs
++++ b/src/window/mapped.rs
+@@ -42,17 +42,27 @@ use crate::render_helpers::surface::{
+     push_elements_from_surface_tree, render_snapshot_from_surface_tree,
+ };
+ use crate::render_helpers::xray::XrayPos;
+-use crate::render_helpers::{background_effect, BakedBuffer, RenderCtx};
++use crate::render_helpers::{background_effect, BakedBuffer, RenderCtx, RenderTarget};
+ use crate::utils::id::IdCounter;
+ use crate::utils::transaction::Transaction;
+ use crate::utils::{
+-    get_credentials_for_surface, send_scale_transform, update_tiled_state,
++    get_credentials_for_surface, get_monotonic_time, send_scale_transform, update_tiled_state,
+     with_toplevel_last_uncommitted_configure, with_toplevel_role, with_toplevel_role_and_current,
+     ResizeEdge,
+ };
+ 
+ const SUSPENDED_STATE_SINCE: u32 = 6;
+ 
++/// For how long the snapshot from the time of the configure can start the resize animation.
++const EARLY_SNAPSHOT_USABLE: Duration = Duration::from_millis(250);
++
++/// For how long to draw that snapshot in place of a window that hasn't responded yet.
++pub const EARLY_SNAPSHOT_HELD: Duration = Duration::from_millis(80);
++
++fn is_recent(at: Duration, limit: Duration) -> bool {
++    get_monotonic_time().saturating_sub(at) < limit
++}
++
+ #[derive(Debug)]
+ pub struct Mapped {
+     pub window: Window,
+@@ -124,6 +134,15 @@ pub struct Mapped {
+     /// Snapshot right before an animated commit, without popups.
+     animation_snapshot: Option<LayoutElementRenderSnapshot>,
+ 
++    /// Whether an animated configure was sent and its snapshot should be taken right away.
++    wants_early_snapshot: bool,
++
++    /// Snapshot from when an animated configure was sent, and that time.
++    ///
++    /// Some clients (Firefox) resize their subsurface before committing the toplevel, so by the
++    /// time of the animated commit the old contents are already stretched.
++    early_snapshot: Option<(Duration, LayoutElementRenderSnapshot)>,
++
+     /// State for the logic to request a size once (for floating windows).
+     request_size_once: Option<RequestSizeOnce>,
+ 
+@@ -320,6 +339,8 @@ impl Mapped {
+             animate_next_configure: false,
+             animate_serials: Vec::new(),
+             animation_snapshot: None,
++            wants_early_snapshot: false,
++            early_snapshot: None,
+             request_size_once: None,
+             transaction_for_next_configure: None,
+             pending_transactions: Vec::new(),
+@@ -479,7 +500,38 @@ impl Mapped {
+     }
+ 
+     pub fn store_animation_snapshot(&mut self, renderer: &mut GlesRenderer) {
+-        self.animation_snapshot = Some(self.render_snapshot(renderer));
++        let size = self.size().to_f64();
++        let early = self
++            .early_snapshot
++            .take()
++            .filter(|(at, early)| is_recent(*at, EARLY_SNAPSHOT_USABLE) && early.size == size)
++            .map(|(_, early)| early);
++        self.animation_snapshot = Some(early.unwrap_or_else(|| self.render_snapshot(renderer)));
++    }
++
++    pub fn wants_early_snapshot(&self) -> bool {
++        self.wants_early_snapshot
++    }
++
++    pub fn store_early_snapshot(&mut self, renderer: &mut GlesRenderer, scale: Scale<f64>) {
++        self.wants_early_snapshot = false;
++
++        // The client may have started responding to the previous configure.
++        if let Some((at, _)) = &self.early_snapshot {
++            if is_recent(*at, EARLY_SNAPSHOT_USABLE) {
++                return;
++            }
++        }
++
++        let snapshot = self.render_snapshot(renderer);
++        // Render right away because the client can reuse its buffers before the commit.
++        let ctx = RenderCtx {
++            renderer,
++            target: RenderTarget::Output,
++            xray: None,
++        };
++        snapshot.texture(ctx, scale);
++        self.early_snapshot = Some((get_monotonic_time(), snapshot));
+     }
+ 
+     pub fn take_pending_transaction(&mut self, commit_serial: Serial) -> Option<Transaction> {
+@@ -1252,6 +1304,7 @@ impl LayoutElement for Mapped {
+ 
+             if self.animate_next_configure {
+                 self.animate_serials.push(serial);
++                self.wants_early_snapshot = true;
+             }
+ 
+             if let Some(transaction) = self.transaction_for_next_configure.take() {
+@@ -1500,6 +1553,11 @@ impl LayoutElement for Mapped {
+         self.animation_snapshot.take()
+     }
+ 
++    fn held_snapshot(&self) -> Option<&LayoutElementRenderSnapshot> {
++        let (at, snapshot) = self.early_snapshot.as_ref()?;
++        is_recent(*at, EARLY_SNAPSHOT_HELD).then_some(snapshot)
++    }
++
+     fn set_interactive_resize(&mut self, data: Option<InteractiveResizeData>) {
+         self.toplevel().with_pending_state(|state| {
+             if data.is_some() {

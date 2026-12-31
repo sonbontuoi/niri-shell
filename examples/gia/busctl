@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+echo "busctl $*" >> "$GIA/goi.txt"
+get() { cat "$GIA/dien-$1" 2> /dev/null || echo "$2"; }
+nguoi() { cat "$GIA/nguoi-$1-$2" 2> /dev/null || echo "$3"; }
+giu() { echo "$3" > "$GIA/nguoi-$1-$2"; }
+quyen() { cat "$GIA/quyen-$1" 2> /dev/null || echo "$2"; }
+case "$*" in
+*PermissionStore\ List\ s\ devices) echo '{"type":"as","data":[["camera","microphone"]]}' ;;
+*PermissionStore\ List\ s\ screencast) quyen man '{"type":"as","data":[["mot","hai"]]}' ;;
+*PermissionStore\ Lookup\ ss\ devices\ *) printf '{"type":"a{sas}v","data":[{"anh":["%s"]},{"type":"y","data":0}]}\n' "$(quyen "${*: -1}" yes)" ;;
+*PermissionStore\ SetPermission*) echo "${*: -1}" > "$GIA/quyen-${*: -4:1}" ;;
+*PermissionStore\ Delete*) echo '{"type":"as","data":[[]]}' > "$GIA/quyen-man" ;;
+*ListCachedUsers*)
+  list=$(for id in $(cat "$GIA/nguoi" 2> /dev/null || echo "$(id -u) 1001"); do printf ',"/org/freedesktop/Accounts/User%s"' "$id"; done)
+  printf '{"type":"ao","data":[[%s]]}\n' "${list#,}"
+  ;;
+*org.freedesktop.Accounts.User\ UserName*)
+  id=$(grep -o 'User[0-9]*' <<< "$*" | head -1 | tr -dc 0-9)
+  own=false; [ "$id" = "$(id -u)" ] && own=true
+  $own && who='"lan"' name='"Lan Anh"' type=1 || { who='"minh"'; name='"Minh <3"'; type=0; }
+  printf '{"type":"s","data":%s}\n' "$(nguoi "$id" login "$who")" "$(nguoi "$id" name "$name")" "\"$(nguoi "$id" face)\""
+  printf '{"type":"i","data":%s}\n{"type":"b","data":%s}\n{"type":"t","data":%s}\n' "$(nguoi "$id" admin $type)" "$(nguoi "$id" auto false)" "$id"
+  ;;
+*FindUserByName*) echo '{"type":"o","data":["/org/freedesktop/Accounts/User1002"]}' ;;
+*CreateUser*) echo "$(cat "$GIA/nguoi" 2> /dev/null || echo "$(id -u) 1001") 1002" > "$GIA/nguoi"; giu 1002 login "\"${*: -3:1}\""; giu 1002 name "\"${*: -2:1}\"" ;;
+*DeleteUser*) sed -i "s/ ${*: -2:1}//" "$GIA/nguoi" 2> /dev/null || id -u > "$GIA/nguoi" ;;
+*SetRealName*) giu "$(id -u)" name "\"${*: -1}\"" ;;
+*SetIconFile*) giu "$(id -u)" face "${*: -1}" ;;
+*SetAutomaticLogin*) giu "$(id -u)" auto "${*: -1}" ;;
+*get-property*)
+  printf '{"type":"y","data":%s}\n' "$(get ChargeControlEndThreshold 79)"
+  printf '{"type":"u","data":%s}\n' "$(get PlatformProfile 1)" "$(get PlatformProfileOnAc 1)" "$(get PlatformProfileOnBattery 2)"
+  ;;
+*set-property*) echo "${*: -1}" > "$GIA/dien-${*: -3:1}"; echo PropertiesChanged >> "$GIA/tin.txt" ;;
+esac

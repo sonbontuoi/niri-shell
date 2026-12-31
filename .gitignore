@@ -1,0 +1,9 @@
+/target
+/BAN-GIAO-*.md
+/arch/*.pkg.tar.zst
+/arch/pkg/
+/arch/src/
+/niri/*.pkg.tar.zst
+/niri/pkg/
+/niri/src/
+/niri/niri/

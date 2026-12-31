@@ -1,0 +1,18 @@
+[package]
+name = "niri-shell-settings"
+version = "0.1.0"
+license = "GPL-3.0-or-later"
+edition = "2024"
+publish = false
+
+[features]
+nhip = []
+
+[dependencies]
+niri-shell-tongue = { path = "../tongue" }
+adw = { package = "libadwaita", version = "0.9", features = ["v1_8"] }
+gtk = { package = "gtk4", version = "0.11", features = ["v4_18"] }
+niri-shell = { path = ".." }
+niri-shell-look = { path = "../look" }
+qrcode = { version = "0.14", default-features = false }
+serde_json = "1"

@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+echo "pw-play $*" >> "$GIA/goi.txt"
+sleep 0.12

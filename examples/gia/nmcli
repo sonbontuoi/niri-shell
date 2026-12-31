@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+echo "nmcli $*" >> "$GIA/goi.txt"
+[ "$*" = monitor ] && exec tail -n0 -F "$GIA/tin.txt" 2> /dev/null
+turn() { [ -S "$GIA/he-thong" ] && /usr/bin/busctl --address="$DBUS_SYSTEM_BUS_ADDRESS" call org.freedesktop.PolicyKit1 /org/freedesktop/PolicyKit1/Authority thu.Hoi Network sb "$@"; }
+on=$(cat "$GIA/wifi" 2>/dev/null || echo enabled) now=$(cat "$GIA/mang" 2>/dev/null)
+spot() { [ "$now" = "$2" ] && echo "*:$1:$3:5 GHz:$2" || echo " :$1:$3:5 GHz:$2"; }
+case "$*" in
+"-t radio wifi") echo "$on" ;;
+"-t -f DEVICE,TYPE,STATE device") printf 'enp4s0:ethernet:connected\nwlan0:wifi:disconnected\n' ;;
+"-t -f IN-USE device"*) sleep 0.8 ;;
+"-t -f GENERAL.DEVICE"*) printf 'GENERAL.DEVICE:wlan0\nGENERAL.PRODUCT:Card sóng giả\nGENERAL.HWADDR:11:22:33:44:55:66\nIP4.ADDRESS[1]:192.168.1.9/24\nIP4.GATEWAY:192.168.1.1\nIP4.DNS[1]:1.1.1.1\n\nGENERAL.DEVICE:enp4s0\nGENERAL.CONNECTION:Dây\nGENERAL.PRODUCT:Card giả\nGENERAL.HWADDR:AA:BB:CC:DD:EE:FF\nIP4.ADDRESS[1]:192.168.1.5/24\nIP4.GATEWAY:192.168.1.1\nIP4.DNS[1]:1.1.1.1\nIP4.DNS[2]:8.8.8.8\nIP6.ADDRESS[1]:fe80::1/64\n' ;;
+"-t -f IN-USE,SIGNAL"*) [ "$on" = enabled ] && spot 90 'Nhà & Vườn' WPA2 && spot 60 'Quán cà phê' WPA2 && spot 30 'Sân bay' '' ;;
+"-t -f TYPE,NAME,ACTIVE"*) echo '802-3-ethernet:Dây:yes' && echo '802-11-wireless:Nhà & Vườn:no'
+  [ -f "$GIA/luu" ] && echo "802-11-wireless:$(cat "$GIA/luu"):no"
+  [ -f "$GIA/phat" ] && echo "802-11-wireless:niri-shell hotspot:$(cat "$GIA/phat")"
+  [ -f "$GIA/vpn-bo" ] || echo "vpn:Công ty:$(cat "$GIA/vpn" 2> /dev/null || echo no)" ;;
+"-g ipv4.method,ipv4.addresses,ipv4.gateway,ipv4.dns connection show id "*) cat "$GIA/dia-chi" 2> /dev/null || printf 'auto\n\n\n\n' ;;
+*" ipv4.method "*) printf '%s\n%s\n%s\n%s\n' "$6" "$8" "${10}" "${12}" > "$GIA/dia-chi" ;;
+*"-g 802-11-wireless.ssid connection show id "*) echo may-gia ;;
+*"device wifi hotspot "* | *"connection up id niri-shell hotspot") sleep 0.3 && echo yes > "$GIA/phat" && rm -f "$GIA/mang" ;;
+*"connection down id niri-shell hotspot") echo no > "$GIA/phat" ;;
+"-e no -g connection.uuid,vpn.data connection show id Công ty") echo ma-1 && cat "$GIA/vpn-kieu" 2> /dev/null ;;
+"connection modify id Công ty +vpn.data username="*) echo "$(cat "$GIA/vpn-kieu"), username = ${*##*username=}" > "$GIA/vpn-kieu" ;;
+*"connection up id Công ty")
+  if [ -f "$GIA/vpn-kieu" ]; then
+    printf 'Password (vpn.secrets.password): ' && IFS= read -r password && sleep 0.4
+    [ "$password" = dung ] || { printf 'Password (vpn.secrets.password): ' && read -r password; exit 1; }
+  fi
+  sleep 0.3 && echo yes > "$GIA/vpn" ;;
+*"connection down id Công ty") echo no > "$GIA/vpn" ;;
+*"connection delete id Công ty") touch "$GIA/vpn-bo" ;;
+"-g connection.autoconnect,connection.metered connection show id "*) printf '%s\nunknown\n' "$(cat "$GIA/tu-noi" 2>/dev/null || echo yes)" ;;
+*"connection.autoconnect "*) echo "${*: -1}" > "$GIA/tu-noi" ;;
+"-s -e no -g 802-11-wireless-security.psk "*) echo 'mat;khau:nha' ;;
+"radio wifi on") echo enabled > "$GIA/wifi" && turn wifi true ;;
+"radio wifi off") echo disabled > "$GIA/wifi" && turn wifi false ;;
+"device connect "*) turn day true ;;
+"device disconnect "*) turn day false ;;
+*"connection up id "*) sleep 0.3 && echo "${*: -1}" > "$GIA/mang" ;;
+*"device wifi connect "*) read -r password && [ "$password" = dungmatkhau ] || exit 4
+  echo "$7" | tee "$GIA/mang" > "$GIA/luu" ;;
+*"connection down id "*) rm "$GIA/mang" ;;
+esac
+exit 0

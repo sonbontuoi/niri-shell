@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+echo "wpctl $*" >> "$GIA/goi.txt"
+file=$GIA/loa; [[ $* == *SOURCE* ]] && file=$GIA/mic
+[ -f "$file" ] || echo "50 0" > "$file"
+read -r level muted < "$file"
+case "$1 ${*: -1}" in
+"get-volume "*)
+  printf 'Volume: %d.%02d%s\n' $((level / 100)) $((level % 100)) "$([ "$muted" = 1 ] && echo ' [MUTED]')"
+  exit ;;
+"set-volume "*+) level=$((level + 10 > 100 ? 100 : level + 10)) ;;
+"set-volume "*-) level=$((level < 10 ? 0 : level - 10)) ;;
+"set-volume "*%) level=${*: -1} && level=${level%\%} ;;
+"set-mute toggle") muted=$((1 - muted)) ;;
+"set-mute 0") muted=0 ;;
+esac
+echo "$level $muted" > "$file"
+echo "Event 'change' on sink #1" >> "$GIA/tin.txt"
