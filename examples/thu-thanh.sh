@@ -20,11 +20,12 @@ accounts = [
 ]
 T
   [ "$1" = nghi ] && printf '[power]\nscreen_off = 0\nsleep_battery = 3\nsleep_plugged = 3\n' >> "$dir/config/niri-shell/config.toml"
+  [ "$1" = the-gioi ] && printf '[world]\nzones = ["America/New_York", "Europe/London", "Asia/Tokyo"]\n' >> "$dir/config/niri-shell/config.toml"
   [ "$1" = go ] || return
   mkdir -p "$dir/config/fcitx5"
   printf '[Groups/0]\nName=Default\nDefault Layout=us\nDefaultIM=bamboo\n[Groups/0/Items/0]\nName=keyboard-us\n[Groups/0/Items/1]\nName=bamboo\n[GroupOrder]\n0=Default\n' > "$dir/config/fcitx5/profile"
 }
-[ "${1:-}" = ben-trong ] || run_parts ${*:-khu dai tat yen han-muc lich nhanh mang nguon nghi go quay-dau}
+[ "${1:-}" = ben-trong ] || run_parts ${*:-khu dai tat yen han-muc lich the-gioi nhanh mang nguon nghi go quay-dau}
 
 dir=$root/$2
 exec > "$dir/ket-qua.txt" 2>&1
@@ -211,6 +212,23 @@ lich)
   check "bấm vào viên slide đang đứng thì mở danh sách slide" "$(open_view)" true
   mouse "$(at 30 23)" wait:100 down:272 wait:40 up:272 wait:600
   check "bấm lần nữa thì đóng danh sách" "$(open_view)" false
+  ;;
+the-gioi)
+  box=$(at 100 23)
+  press() { mouse "$1" wait:200 down:272 wait:40 up:272 wait:"${2:-900}"; }
+  shown() { sed -n 's/^shown = "\(.*\)"/\1/p' "$config"; }
+  shot 0-o && press "$box" 20
+  for n in 1 2 3 4; do niri msg action screenshot-screen --path "$dir/mo-$n.png"; sleep 0.06; done
+  sleep 1 && shot 1-mo
+  check "bấm vào ô giờ nước ngoài thì mở bảng" "$(flaps)" 1
+  press "$(at 200 240)" 60 && shot 2-dang-doi && sleep 0.8 && shot 3-da-doi
+  check "bấm một nơi thì nơi đó lên thanh, bảng còn mở" "$(shown) $(flaps)" "Asia/Tokyo 1"
+  press "$box"
+  check "bấm lần nữa thì đóng" "$(flaps)" 0
+  press "$box" && press "$(at 350 76)" 1500 && shot 4-cai-dat
+  check "nút bánh răng đóng bảng và mở Cài đặt" "$(flaps) $(niri msg -j windows | jq length)" "0 1"
+  sed -i 's/^zones = .*/zones = []/' "$config" && sleep 1 && shot 5-het-noi && press "$box"
+  check "không còn nơi nào thì không còn ô" "$(flaps)" 0
   ;;
 han-muc)
   rings=$(at $((W - 214)) 23)

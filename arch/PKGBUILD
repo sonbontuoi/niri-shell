@@ -9,7 +9,7 @@ depends=(
   'niri>=26.04' accountsservice adwaita-icon-theme alsa-utils bluez-utils cliphist fontconfig glib2
   gsettings-desktop-schemas gst-libav gst-plugin-pipewire gst-plugins-good gst-plugins-ugly gstreamer gtk4 libadwaita
   libarchive libpulse libxkbcommon mesa networkmanager pam pciutils pipewire-audio pipewire-pulse playerctl
-  polkit sound-theme-freedesktop upower wireplumber wl-clipboard xdg-user-dirs
+  polkit sound-theme-freedesktop tzdata upower wireplumber wl-clipboard xdg-user-dirs
 )
 makedepends=(clang pkgconf rust)
 optdepends=(

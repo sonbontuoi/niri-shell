@@ -3,6 +3,7 @@ pub mod control;
 pub mod inbox;
 pub mod limits;
 pub mod tray;
+pub mod world;
 
 use crate::{
     anim::Spring,
@@ -52,6 +53,7 @@ pub enum Deed {
     Note(u32, Part),
     ClearNotes,
     Quiet(bool),
+    Front(String),
     GuestMenu(String, i32),
     GuestChoice { key: String, id: i32, opens: bool },
 }

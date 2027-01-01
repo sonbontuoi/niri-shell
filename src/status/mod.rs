@@ -12,6 +12,7 @@ use crate::{
     osd::{Kind, Level},
     system::{brightness::Light, power::Mode},
     tray::{Guest, Menu},
+    world::Place,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -154,6 +155,7 @@ pub struct Facts {
     pub menu: Option<Menu>,
     pub quiet: bool,
     pub film: Option<u64>,
+    pub world: Vec<Place>,
 }
 
 impl Facts {

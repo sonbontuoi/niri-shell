@@ -70,11 +70,10 @@ pub fn page(store: &Rc<Store>) -> gtk::Widget {
 }
 
 fn accounts(store: &Rc<Store>) -> adw::PreferencesGroup {
-    let shelf = adw::WrapBox::builder().child_spacing(6).line_spacing(6).css_classes(["chips"]).build();
+    let (shelf, held) = rows::shelf();
     for account in &store.config().bar.accounts {
         shelf.append(&chip(store, account));
     }
-    let held = adw::PreferencesRow::builder().activatable(false).focusable(false).child(&shelf).build();
     let entry =
         adw::EntryRow::builder().title(say!("Add by command name, such as claude2")).show_apply_button(true).build();
     let store = store.clone();
@@ -97,21 +96,6 @@ fn accounts(store: &Rc<Store>) -> adw::PreferencesGroup {
 }
 
 fn chip(store: &Rc<Store>, account: &Account) -> gtk::Button {
-    let face = gtk::Box::builder().spacing(8).build();
-    face.append(&gtk::Label::new(Some(account.shown())));
-    face.append(&gtk::Image::from_icon_name("window-close-symbolic"));
-    let tip = say!("Remove {}", account.shown());
-    let chip = gtk::Button::builder().child(&face).tooltip_text(tip).css_classes(["pill-small", "chip"]).build();
     let (store, name) = (store.clone(), account.name.clone());
-    chip.connect_clicked(move |chip| {
-        chip.set_sensitive(false);
-        store.change(|c| c.bar.accounts.retain(|known| known.name != name));
-        let gone = chip.clone();
-        fade::fade_out(chip, move || {
-            if let Some(shelf) = gone.parent().and_downcast::<adw::WrapBox>() {
-                shelf.remove(&gone);
-            }
-        });
-    });
-    chip
+    rows::chip(account.shown(), move || store.change(|c| c.bar.accounts.retain(|known| known.name != name)))
 }

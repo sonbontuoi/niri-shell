@@ -88,11 +88,9 @@ const BARS: [Bar; 3] = [Bar::Speaker, Bar::Mic, Bar::Light];
 const LINKS: [Tile; 3] = [Tile::Wired, Tile::Wifi, Tile::Bluetooth];
 const SMALL: [Tile; 4] = [Tile::Dark, Tile::Night, Tile::Awake, Tile::Silent];
 const LEAVES: [Leave; 5] = [Leave::Lock, Leave::Suspend, Leave::LogOut, Leave::Restart, Leave::PowerOff];
-const BUTTONS: [(Spot, &str); 3] = [
-    (Spot::Capture, "camera-photo-symbolic"),
-    (Spot::Settings, "emblem-system-symbolic"),
-    (Spot::Power, "system-shutdown-symbolic"),
-];
+pub const GEAR: &str = "emblem-system-symbolic";
+const BUTTONS: [(Spot, &str); 3] =
+    [(Spot::Capture, "camera-photo-symbolic"), (Spot::Settings, GEAR), (Spot::Power, "system-shutdown-symbolic")];
 
 pub const SYMBOLS: [&str; 19] = [
     BUTTONS[0].1,

@@ -5,7 +5,7 @@ use super::{
 };
 use crate::{
     bar::Piece,
-    flap::{self, Deed, Flap, calendar::CalendarFlap, control::ControlFlap, limits::LimitsFlap},
+    flap::{self, Deed, Flap, calendar::CalendarFlap, control::ControlFlap, limits::LimitsFlap, world::WorldFlap},
     lock::guard,
     notify::card::Part,
     sheet::Sheet,
@@ -47,6 +47,7 @@ impl Shell {
                 Some(Box::new(LimitsFlap::new(&facts.reports, facts.asking.as_ref(), &facts.note, self.motion)))
             }
             Piece::Clock => Some(Box::new(CalendarFlap::new(chrono::Local::now().date_naive(), facts, self.motion))),
+            Piece::World => Some(Box::new(WorldFlap::new(&facts.world, self.motion))),
             Piece::Status => Some(Box::new(ControlFlap::new(facts, output, self.motion))),
             _ => None,
         }
@@ -204,6 +205,7 @@ impl Shell {
                 self.edit_config(|config| config.notices.quiet = on);
                 self.tell_facts();
             }
+            Some(Deed::Front(zone)) => self.edit_config(|config| config.world.shown.clone_from(&zone)),
             Some(Deed::GuestMenu(key, id)) => self.ask_tray(Order::Menu(key, id)),
             Some(Deed::GuestChoice { key, id, opens }) => {
                 self.ask_tray(Order::Choose { key, id, opens });

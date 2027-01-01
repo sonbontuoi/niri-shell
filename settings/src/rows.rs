@@ -129,6 +129,31 @@ pub fn card(title: &str, groups: &[adw::PreferencesGroup]) -> adw::Dialog {
     adw::Dialog::builder().title(title).content_width(440).follows_content_size(false).child(&view).build()
 }
 
+pub fn shelf() -> (adw::WrapBox, adw::PreferencesRow) {
+    let shelf = adw::WrapBox::builder().child_spacing(6).line_spacing(6).css_classes(["chips"]).build();
+    let held = adw::PreferencesRow::builder().activatable(false).focusable(false).child(&shelf).build();
+    (shelf, held)
+}
+
+pub fn chip(name: &str, remove: impl Fn() + 'static) -> gtk::Button {
+    let face = gtk::Box::builder().spacing(8).build();
+    face.append(&gtk::Label::new(Some(name)));
+    face.append(&gtk::Image::from_icon_name("window-close-symbolic"));
+    let tip = say!("Remove {}", name);
+    let chip = gtk::Button::builder().child(&face).tooltip_text(tip).css_classes(["pill-small", "chip"]).build();
+    chip.connect_clicked(move |chip| {
+        chip.set_sensitive(false);
+        remove();
+        let gone = chip.clone();
+        fade::fade_out(chip, move || {
+            if let Some(shelf) = gone.parent().and_downcast::<adw::WrapBox>() {
+                shelf.remove(&gone);
+            }
+        });
+    });
+    chip
+}
+
 pub fn list() -> gtk::ListBox {
     let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
     list.set_margin_top(ROOM);

@@ -492,7 +492,20 @@ ngay-gio)
   on "Set the time automatically" 700 && check "gạt giờ tự động" "$(told 'timedatectl set-ntp false')" 1
   on "Time zone" 700 && wtype tokyo; sleep 0.6; shot 2-tim && press Down && press Return && sleep 0.5
   check "chọn múi giờ có tìm kiếm" "$(told 'timedatectl set-timezone Asia/Tokyo')" 1
-  shot 3-da-chon && size 380 660 && shot 4-hep
+  shot 3-da-chon && size 380 660 && shot 4-hep && size 1040 660
+  on "Add a place" 700 && wtype netherlands; sleep 0.6; shot 5-tim-nuoc && press Down && press Return && sleep 0.6 && shot 6-da-them
+  check "thêm nơi thì chưa lưu" "$(saved '^zones = \["')" 0
+  apply && check "Áp dụng thì lưu nơi vừa thêm" "$(saved '^zones = \["Europe/Amsterdam"\]')" 1
+  there() { place_of nút "Remove Amsterdam" | wc -l; }
+  on "Remove Amsterdam" 700 && check "bấm vào nơi đã thêm thì nó đi" "$(there)" 0
+  cancel && sleep 0.5 && check "Hủy thì nó về lại" "$(there)" 1
+  on "Remove Amsterdam" 700 && apply && shot 7-het-noi
+  check "bỏ rồi Áp dụng thì danh sách trống" "$(saved '^zones = \[\]')" 1
+  for turn in 1 2; do
+    on "Add a place" 700 && wtype netherlands; sleep 0.6; press Down && press Return && sleep 0.6
+    [ $turn = 1 ] && on "Remove Amsterdam" 700
+  done
+  check "thêm lại đúng nơi vừa bỏ vẫn được" "$(there)" 1
   ;;
 dang-nhap)
   export XDG_CACHE_HOME=$dir/dem

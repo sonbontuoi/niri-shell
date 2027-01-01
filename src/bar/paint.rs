@@ -32,6 +32,7 @@ impl Bar {
                 Piece::Limits => self.paint_rings(canvas, place, shown, scale),
                 Piece::Typing => self.words(painter, canvas, &self.typing, place.x + PAD, place, shown, scale),
                 Piece::Tray => self.paint_tray(canvas, shown, scale),
+                Piece::World => self.words(painter, canvas, &self.world, place.x + PAD, place, shown, scale),
                 Piece::Status => self.paint_marks(painter, canvas, place, shown, scale),
                 Piece::Film => {
                     let (x, y) = (place.x + PAD, place.y + (place.h - LAMP) / 2.0);
@@ -113,16 +114,7 @@ impl Bar {
     ) {
         let size = self.style.text;
         let baseline = place.y + place.h / 2.0 + size * 0.36;
-        let before = text.before.as_deref().unwrap_or(&text.now);
-        let same = before.char_indices().zip(text.now.chars()).find(|((_, a), b)| a != b).map_or(0, |((at, _), _)| at);
-        let kept = if text.before.is_some() { &text.now[..same] } else { &text.now };
-        painter.text(canvas, kept, (x, baseline), size, (TEXT, seen), scale);
-        if text.before.is_some() {
-            let x = x + painter.measure(kept, size);
-            let new = text.amount();
-            painter.text(canvas, &before[same..], (x, baseline), size, (TEXT, seen * clear(new)), scale);
-            painter.text(canvas, &text.now[same..], (x, baseline), size, (TEXT, seen * clear(1.0 - new)), scale);
-        }
+        painter.changing(canvas, text, (x, baseline), size, (TEXT, seen), scale);
     }
 }
 

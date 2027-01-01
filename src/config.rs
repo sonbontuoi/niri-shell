@@ -4,6 +4,7 @@ use crate::{
     night::Night,
     rest::Power,
     system::look::Look,
+    world::World,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -23,6 +24,7 @@ pub struct Config {
     pub language: Language,
     pub dock: DockStyle,
     pub bar: BarStyle,
+    pub world: World,
     pub glass: Glass,
     pub windows: Windows,
     pub sound: Sound,
@@ -307,6 +309,7 @@ impl Config {
         toggled.night.on = other.night.on;
         toggled.notices.quiet = other.notices.quiet;
         toggled.look.dark = other.look.dark;
+        toggled.world.shown.clone_from(&other.world.shown);
         toggled
     }
 
@@ -316,6 +319,7 @@ impl Config {
             language: draft.language,
             dock: draft.dock.clone(),
             bar: draft.bar.clone(),
+            world: draft.world.clone(),
             glass: draft.glass.clone(),
             windows: draft.windows.clone(),
             input: draft.input.clone(),
@@ -519,6 +523,19 @@ mod tests {
         assert_eq!((seen.bar.height, seen.dock.radius, seen.glass.mist), (44.0, 3.0, 0.9));
         assert_eq!((&seen.pinned, &seen.power, &seen.outputs), (&saved.pinned, &saved.power, &saved.outputs));
         assert_eq!(seen.bar.accounts, saved.bar.accounts);
+    }
+
+    #[test]
+    fn places_abroad_are_kept_and_can_be_seen_before_they_are_applied() {
+        assert!(Config::default().world.zones.is_empty());
+        let mut draft = Config::default();
+        draft.world.add("Asia/Tokyo");
+        assert_eq!(Config::default().seen_with(&draft).world, draft.world);
+        let text = toml::to_string(&draft).unwrap();
+        assert_eq!(toml::from_str::<Config>(&text).unwrap().world, draft.world);
+        let mut chosen = draft.clone();
+        chosen.world.shown = "Asia/Tokyo".into();
+        assert_eq!(draft.with_toggles_of(&chosen), chosen);
     }
 
     #[test]

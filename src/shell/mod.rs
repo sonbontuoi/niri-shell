@@ -600,6 +600,10 @@ impl Shell {
             self.follow_bars();
             self.tell_clock();
         }
+        if self.config.world != old.world {
+            self.tell_clock();
+            self.tell_flaps();
+        }
         if restyled || self.config.windows != old.windows || self.config.bar != old.bar {
             self.resize_edges();
         }

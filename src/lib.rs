@@ -60,3 +60,4 @@ pub mod tray;
 pub mod view;
 pub mod volume;
 pub mod wallpaper;
+pub mod world;

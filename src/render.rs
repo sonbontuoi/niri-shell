@@ -1,4 +1,5 @@
 use crate::{
+    anim::{Fade, clear},
     smooth::{self, Shape, cover, ink, over, under},
     view::{MENU_PAD, MENU_RADIUS, MenuRow, Rect, View},
 };
@@ -165,6 +166,26 @@ impl Painter {
 
     fn px(font: &FontVec, size: f32) -> PxScale {
         PxScale::from(size * font.height_unscaled() / font.units_per_em().unwrap_or(1000.0))
+    }
+
+    pub(crate) fn changing(
+        &self,
+        canvas: &mut PixmapMut,
+        text: &Fade<String>,
+        (x, y): (f32, f32),
+        size: f32,
+        (color, seen): ([u8; 3], f32),
+        scale: f32,
+    ) {
+        let Some(before) = &text.before else {
+            return self.text(canvas, &text.now, (x, y), size, (color, seen), scale);
+        };
+        let same = before.char_indices().zip(text.now.chars()).find(|((_, a), b)| a != b).map_or(0, |((at, _), _)| at);
+        let kept = &text.now[..same];
+        self.text(canvas, kept, (x, y), size, (color, seen), scale);
+        let (x, new) = (x + self.measure(kept, size), text.amount());
+        self.text(canvas, &before[same..], (x, y), size, (color, seen * clear(new)), scale);
+        self.text(canvas, &text.now[same..], (x, y), size, (color, seen * clear(1.0 - new)), scale);
     }
 
     pub(crate) fn measure(&self, text: &str, size: f32) -> f32 {

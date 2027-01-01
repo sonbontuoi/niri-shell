@@ -13,6 +13,7 @@ use crate::{
     status::{Battery, Facts, Link},
     tray::Guest,
     view::Rect,
+    world::Place,
 };
 use tiny_skia::PixmapMut;
 use tray::Seat;
@@ -43,9 +44,10 @@ pub enum Piece {
     Status,
     Film,
     Tray,
+    World,
 }
 
-const PIECES: usize = 7;
+const PIECES: usize = 8;
 const LAMP: f32 = 9.0;
 const LAMP_GAP: f32 = 8.0;
 
@@ -138,6 +140,10 @@ pub struct Bar {
     sound: Fade<&'static str>,
     sound_presence: Spring,
     bluetooth: Spring,
+    world: Fade<String>,
+    world_width: Spring,
+    world_presence: Spring,
+    abroad: bool,
     film: Fade<String>,
     film_width: Spring,
     film_presence: Spring,
@@ -201,6 +207,10 @@ impl Bar {
             sound: Fade::new(""),
             sound_presence: quick(0.0),
             bluetooth: quick(0.0),
+            world: Fade::new(String::new()),
+            world_width: quick(0.0),
+            world_presence: quick(0.0),
+            abroad: false,
             film: Fade::new(String::new()),
             film_width: quick(0.0),
             film_presence: quick(0.0),
@@ -220,6 +230,7 @@ impl Bar {
         self.set_battery(facts.battery);
         self.set_typing(facts.typing.clone().filter(|_| self.style.typing));
         self.set_film(facts.film);
+        self.set_world(&facts.world);
         let shown = |guest: &&Guest| self.style.tray && !(self.style.typing && guest.is_typing());
         self.set_guests(&facts.tray.iter().filter(shown).collect::<Vec<_>>());
         self.set_bluetooth(facts.blue.as_ref().is_some_and(|blue| !blue.connected.is_empty()));
@@ -323,6 +334,24 @@ impl Bar {
         self.awake = true;
     }
 
+    pub fn set_world(&mut self, places: &[Place]) {
+        let shown = places.iter().find(|place| place.shown);
+        self.abroad = shown.is_some();
+        if let Some(place) = shown {
+            self.world.set(place.brief());
+        }
+        self.awake = true;
+    }
+
+    fn has_room_abroad(&self) -> bool {
+        let pieces =
+            [Piece::Spaces, Piece::Clock, Piece::Status, Piece::Typing, Piece::Limits, Piece::Tray, Piece::Film];
+        let (gap, inset) = self.spacing();
+        let others: f32 = pieces.into_iter().map(|piece| self.wide(piece) + gap * self.presence(piece)).sum();
+        let ours = self.content(Piece::World) + PAD * 2.0;
+        self.abroad && others + ours + (self.style.side + inset) * 2.0 <= self.width
+    }
+
     pub fn set_link(&mut self, link: Link) {
         self.link.set(link.icon());
         self.link_presence.to(1.0);
@@ -379,6 +408,7 @@ impl Bar {
             (&mut self.clock_width, &self.clock.now),
             (&mut self.typing_width, &self.typing.now),
             (&mut self.film_width, &self.film.now),
+            (&mut self.world_width, &self.world.now),
         ];
         if let Some(cell) = &mut self.cell {
             wide.push((&mut cell.text_width, &cell.text.now));
@@ -420,6 +450,7 @@ impl Bar {
             Piece::Status => self.along_marks(0.0).1,
             Piece::Film => LAMP + LAMP_GAP + self.film_width.value,
             Piece::Tray => self.tray_width(),
+            Piece::World => self.world_width.value,
         }
     }
 
@@ -431,6 +462,7 @@ impl Bar {
             Piece::Typing => self.typing_presence.value,
             Piece::Film => self.film_presence.value,
             Piece::Tray => self.tray.value,
+            Piece::World => self.world_presence.value,
             Piece::Status => f32::from(self.along_marks(0.0).1 > 0.0),
         };
         shown.clamp(0.0, 1.0)
@@ -477,18 +509,29 @@ impl Bar {
         (list, x - gap - start)
     }
 
+    fn spacing(&self) -> (f32, f32) {
+        (between(GAP, 2.0, self.long.value), between(0.0, 4.0, self.long.value))
+    }
+
+    fn wide(&self, piece: Piece) -> f32 {
+        (self.content(piece) + PAD * 2.0) * self.presence(piece)
+    }
+
     pub fn places(&self) -> Vec<(Piece, Rect)> {
         let style = &self.style;
         let y = style.margin - (style.margin + style.height + 2.0) * (1.0 - self.reveal.value);
-        let (gap, inset) = (between(GAP, 2.0, self.long.value), between(0.0, 4.0, self.long.value));
-        let wide = |piece: Piece| (self.content(piece) + PAD * 2.0) * self.presence(piece);
+        let (gap, inset) = self.spacing();
+        let wide = |piece: Piece| self.wide(piece);
         let rect = |x: f32, w: f32| Rect { x, y, w, h: style.height };
         let mut places = Vec::new();
 
         let mut start = style.side + inset;
-        if self.presence(Piece::Spaces) > 0.0 {
-            places.push((Piece::Spaces, rect(start, wide(Piece::Spaces))));
-            start += wide(Piece::Spaces) + gap;
+        for piece in [Piece::Spaces, Piece::World] {
+            let presence = self.presence(piece);
+            if presence > 0.0 {
+                places.push((piece, rect(start, wide(piece))));
+                start += wide(piece) + gap * presence;
+            }
         }
         let mut end = self.width - style.side - inset;
         for piece in [Piece::Status, Piece::Typing, Piece::Limits, Piece::Tray, Piece::Film] {
@@ -576,6 +619,8 @@ impl Bar {
             &mut self.bluetooth,
             &mut self.film_width,
             &mut self.film_presence,
+            &mut self.world_width,
+            &mut self.world_presence,
             &mut self.tray,
         ];
         all.extend(self.seats.iter_mut().flat_map(Seat::springs));
@@ -598,6 +643,7 @@ impl Bar {
             Hit::Space(_) => None,
         });
         self.glide.aim(over.map(|spot| (spot, radius)));
+        self.world_presence.to(f32::from(self.has_room_abroad()));
         let mut moving = self.glide.step(dt, motion);
         for spring in self.springs() {
             if !motion {
@@ -607,7 +653,7 @@ impl Bar {
         }
         self.wear_looks();
         moving |= self.clock.step(dt, motion) | self.typing.step(dt, motion) | self.film.step(dt, motion);
-        moving |= self.link.step(dt, motion) | self.sound.step(dt, motion);
+        moving |= self.link.step(dt, motion) | self.sound.step(dt, motion) | self.world.step(dt, motion);
         if let Some(cell) = &mut self.cell {
             moving |= cell.text.step(dt, motion);
         }
@@ -617,6 +663,7 @@ impl Bar {
         self.seats.retain(|seat| !seat.is_gone());
         self.spaces.retain(|dot| dot.presence.target() > 0.0 || dot.presence.value > 0.0);
         self.rings.retain(|ring| ring.presence.target() > 0.0 || ring.presence.value > 0.0);
+        moving |= self.has_room_abroad() != (self.world_presence.target() > 0.0);
         self.awake = moving;
         moving
     }
@@ -804,6 +851,51 @@ mod tests {
         assert_eq!(seats(BarStyle::default()), 1);
         assert_eq!(seats(BarStyle { typing: false, ..BarStyle::default() }), 2);
         assert_eq!(seats(BarStyle { tray: false, ..BarStyle::default() }), 0);
+    }
+
+    fn abroad(city: &str, clock: &str, days: i64, shown: bool) -> Place {
+        let (zone, about) = (format!("X/{city}"), String::new());
+        Place { zone, city: city.into(), clock: clock.into(), about, days, shown }
+    }
+
+    fn has_world(bar: &Bar) -> bool {
+        bar.places().iter().any(|(piece, _)| *piece == Piece::World)
+    }
+
+    #[test]
+    fn the_chosen_place_abroad_stands_beside_the_slides() {
+        let mut bar = bar(BarStyle::default());
+        assert!(!has_world(&bar));
+        let world = vec![abroad("London", "01:04", 0, false), abroad("New York", "20:04", -1, true)];
+        bar.tell(&Facts { world, ..Facts::default() });
+        bar.widen(&measure);
+        bar.step(1.0 / 60.0);
+        let coming = at(&bar, Piece::World).w;
+        settle(&mut bar);
+        assert_eq!(bar.world.now, "New York 20:04 −1");
+        let (spaces, place) = (at(&bar, Piece::Spaces), at(&bar, Piece::World));
+        assert!(coming < place.w);
+        assert_eq!(place.x, spaces.x + spaces.w + GAP);
+        assert_eq!(place.w, measure("New York 20:04 −1") + PAD * 2.0);
+        assert_eq!(bar.hit(place.x + 20.0, place.y + 5.0), Some(Hit::Piece(Piece::World)));
+        bar.tell(&Facts::default());
+        bar.step(1.0 / 60.0);
+        assert!(has_world(&bar));
+        settle(&mut bar);
+        assert!(!has_world(&bar) && bar.at_rest());
+    }
+
+    #[test]
+    fn the_place_abroad_steps_aside_when_the_bar_is_full() {
+        let mut bar = bar(BarStyle::default());
+        bar.tell(&Facts { world: vec![abroad("New York", "20:04", -1, true)], ..Facts::default() });
+        settle(&mut bar);
+        bar.fit(400.0);
+        settle(&mut bar);
+        assert!(!has_world(&bar));
+        bar.fit(1920.0);
+        settle(&mut bar);
+        assert!(has_world(&bar));
     }
 
     #[test]

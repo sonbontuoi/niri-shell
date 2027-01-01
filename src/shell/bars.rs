@@ -59,10 +59,6 @@ impl Status {
     }
 }
 
-fn now(twelve: bool) -> String {
-    clock_text(&chrono::Local::now().naive_local(), twelve)
-}
-
 impl Shell {
     pub(super) fn watch_status(&mut self, handle: &LoopHandle<'static, Self>) -> Result<()> {
         let (told, news) = channel();
@@ -87,7 +83,7 @@ impl Shell {
         self.status.ask = Some(ask);
         self.follow_accounts();
 
-        self.status.clock = now(self.config.bar.twelve);
+        self.read_clock();
         let clock = timerfd_create(TimerfdClockId::Realtime, TimerfdFlags::NONBLOCK | TimerfdFlags::CLOEXEC)?;
         let wind = |clock: &rustix::fd::OwnedFd| {
             let next = (chrono::Local::now().timestamp() / MINUTE + 1) * MINUTE;
@@ -108,9 +104,18 @@ impl Shell {
         Ok(())
     }
 
+    fn read_clock(&mut self) {
+        let (now, twelve) = (chrono::Local::now(), self.config.bar.twelve);
+        self.status.clock = clock_text(&now.naive_local(), twelve);
+        self.status.facts.world = self.config.world.places(now.fixed_offset(), twelve);
+    }
+
     pub(super) fn tell_clock(&mut self) {
-        self.status.clock = now(self.config.bar.twelve);
-        self.tell_bars(|bar, status| bar.set_clock(status.clock.clone()));
+        self.read_clock();
+        self.tell_bars(|bar, status| {
+            bar.set_clock(status.clock.clone());
+            bar.set_world(&status.facts.world);
+        });
     }
 
     fn heard(&mut self, news: News) {
